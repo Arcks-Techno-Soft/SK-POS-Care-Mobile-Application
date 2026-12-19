@@ -143,6 +143,7 @@ export const ISSUE_CATEGORIES_BY_PRODUCT: Record<string, string[]> = {
     'Touch Cable Issue',
     'Display Adaptor Issue',
     'Extension Box Issue',
+    'Printer',
     'Other',
   ],
 };
