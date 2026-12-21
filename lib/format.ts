@@ -74,6 +74,39 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${h}:${m} ${ampm}`;
 }
 
+// IST is a fixed UTC+5:30 (no DST), so shifting by this offset and reading
+// the UTC fields gives the IST calendar day on any device timezone — matching
+// the web dashboard, which always shows IST.
+const IST_OFFSET_MS = 330 * 60_000;
+
+/** Midnight UTC of the IST calendar day `d` falls on, for day arithmetic. */
+function istDayUtc(d: Date): number {
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate());
+}
+
+/** "21-12-2026" — created date in IST, same format as the web ticket list. */
+export function formatIstDateDMY(iso: string | null | undefined): string {
+  const d = parse(iso);
+  if (!d) return '—';
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
+  const dd = `${ist.getUTCDate()}`.padStart(2, '0');
+  const mm = `${ist.getUTCMonth() + 1}`.padStart(2, '0');
+  return `${dd}-${mm}-${ist.getUTCFullYear()}`;
+}
+
+/**
+ * "Today" / "1 day ago" / "6 days ago" — age in IST calendar days (not 24h
+ * blocks), so a ticket from 11 pm yesterday reads "1 day ago". Never caps.
+ */
+export function istDaysAgo(iso: string | null | undefined): string {
+  const d = parse(iso);
+  if (!d) return '—';
+  const days = Math.round((istDayUtc(new Date()) - istDayUtc(d)) / 86_400_000);
+  if (days <= 0) return 'Today';
+  return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+
 /** "just now" / "5m ago" / "3h ago" / "2d ago" / falls back to date */
 export function timeAgo(iso: string | null | undefined): string {
   const d = parse(iso);
