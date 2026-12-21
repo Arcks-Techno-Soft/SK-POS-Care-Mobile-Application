@@ -546,8 +546,18 @@ export default function TicketWorkflow({ reference, ticket, reload }: Props) {
         {ticket.status === 'ACCEPTED' &&
           (assignedToMe ? (
             <>
+              {/* Starting work is its own step (ACCEPTED → RESOLVING), like
+                  the web's "Start working". Attempts are started afterwards
+                  in Work attempts, which only offers them once RESOLVING. */}
+              <Button
+                title="Start Resolving"
+                icon="play-circle-outline"
+                loading={busy}
+                onPress={() => run(() => api.startWork(reference))}
+              />
               <Text style={styles.muted}>
-                Start your first attempt below to begin work.
+                Moves the ticket to Resolving. Then start an attempt in Work
+                attempts below.
               </Text>
               {!hasAnyAttempt && (
                 <>

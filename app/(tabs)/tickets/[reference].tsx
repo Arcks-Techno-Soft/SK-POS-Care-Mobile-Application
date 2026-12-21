@@ -401,9 +401,10 @@ export default function TicketDetailScreen() {
             canWork={
               ticket.assigned_engineer?.id === user?.id && ticket.status === 'RESOLVING'
             }
+            // Attempts open only once work has started: an ACCEPTED ticket
+            // first needs "Start Resolving" in the Workflow section.
             canStart={
-              ticket.assigned_engineer?.id === user?.id &&
-              (ticket.status === 'ACCEPTED' || ticket.status === 'RESOLVING')
+              ticket.assigned_engineer?.id === user?.id && ticket.status === 'RESOLVING'
             }
             onStartAttempt={async () => {
               await api.startTicketAttempt(reference);
