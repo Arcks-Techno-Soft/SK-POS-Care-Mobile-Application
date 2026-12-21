@@ -20,7 +20,7 @@ import { Badge, Card, Chip, Field } from '@/components/ui/kit';
 import { Select, toOptions } from '@/components/ui/Select';
 import { useApi, useAuth } from '@/lib/auth';
 import { useDebounced } from '@/lib/hooks';
-import { timeAgo } from '@/lib/format';
+import { formatIstDateDMY, istDaysAgo } from '@/lib/format';
 import {
   isAdminOrManager,
   isSuperAdmin,
@@ -313,7 +313,10 @@ function TicketCard({
             />
           )}
         </View>
-        <Text style={styles.time}>{timeAgo(ticket.created_at)}</Text>
+        <View style={styles.created}>
+          <Text style={styles.createdDate}>{formatIstDateDMY(ticket.created_at)}</Text>
+          <Text style={styles.time}>{istDaysAgo(ticket.created_at)}</Text>
+        </View>
       </View>
       <View style={styles.assignRow}>
         <Ionicons
@@ -403,7 +406,11 @@ const styles = StyleSheet.create({
   // Two lines: one clipped "Customer not ready to pay th…" is worse than a
   // second line. Still capped so the card can't grow without bound.
   holdReason: { fontSize: fontSize.xs, color: colors.warn, flexShrink: 1, lineHeight: 15 },
-  time: { fontSize: fontSize.xs, color: colors.inkSubtle },
+  // Created date with the ticket's age under it, right-aligned; flexShrink 0
+  // so a long hold reason wraps instead of squeezing the date.
+  created: { alignItems: 'flex-end', flexShrink: 0, marginLeft: spacing.sm },
+  createdDate: { fontSize: fontSize.xs, color: colors.inkMuted },
+  time: { fontSize: fontSize.xs, color: colors.inkSubtle, marginTop: 2 },
   assignRow: {
     flexDirection: 'row',
     alignItems: 'center',
