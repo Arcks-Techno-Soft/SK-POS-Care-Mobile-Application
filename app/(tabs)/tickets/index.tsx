@@ -22,8 +22,8 @@ import { useApi, useAuth } from '@/lib/auth';
 import { useDebounced } from '@/lib/hooks';
 import { formatIstDateDMY, istDaysAgo } from '@/lib/format';
 import {
+  isAdminLevel,
   isAdminOrManager,
-  isSuperAdmin,
   prettyEnum,
   SEVERITIES,
   TICKET_STATUSES,
@@ -44,11 +44,10 @@ export default function TicketsListScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const isEngineer = user?.role === 'ENGINEER';
-  // Quick close is Admin-level since 2026-09-04; quick delete stays a reserved
-  // Super Admin power.
-  // Closing is Manager-level since 2026-09-21; deleting stays super-admin.
+  // Closing is Manager-level since 2026-09-21. Deleting (with a required
+  // reason) is Admin-level since 2026-12-22; Managers still can't.
   const canForceClose = isAdminOrManager(user?.role);
-  const canDelete = isSuperAdmin(user?.role);
+  const canDelete = isAdminLevel(user?.role);
   // Quick close/delete — actionRef is the row being acted on.
   const [actionRef, setActionRef] = useState<string | null>(null);
   const [actionMode, setActionMode] = useState<AdminActionMode>(null);

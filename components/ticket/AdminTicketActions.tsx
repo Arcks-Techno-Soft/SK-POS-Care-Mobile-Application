@@ -1,7 +1,6 @@
-/** Admin-level override buttons on the ticket detail screen: force-close (with
- * summary + pending review) and, for a Super Admin only, soft-delete. Both
- * buttons are red. Force-close became Admin-level on 2026-09-04; delete stays
- * reserved, so the caller passes canDelete. */
+/** Override buttons on the ticket detail screen: force-close (with summary +
+ * pending review; Manager-level) and soft-delete with a required reason
+ * (Admin / Super Admin, so the caller passes canDelete). Both are red. */
 
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -20,7 +19,7 @@ interface Props {
   onChanged: () => void;
   /** Navigate away after a delete (the ticket is now hidden). */
   onDeleted: () => void;
-  /** Super Admin only — plain Admins get force-close without delete. */
+  /** Admin / Super Admin — Managers get force-close without delete. */
   canDelete: boolean;
 }
 

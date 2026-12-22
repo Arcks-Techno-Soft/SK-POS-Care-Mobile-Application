@@ -1,13 +1,20 @@
-/** Controlled close/delete confirmation modals for Admin/Owner overrides.
- * Driven by `mode` so it can be hosted from the detail screen OR the list. */
+/** Controlled close/delete confirmation modals for Manager/Admin overrides.
+ * Driven by `mode` so it can be hosted from the detail screen OR the list.
+ * Delete (Admin / Super Admin) needs the typed reference AND a reason. */
 
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { KeyboardAwareSheet } from '@/components/KeyboardAwareSheet';
-import { Button, Field } from '@/components/ui/kit';
+import { Button, Chip, Field } from '@/components/ui/kit';
 import { ApiError } from '@/lib/api';
 import { useApi } from '@/lib/auth';
+import {
+  DELETE_REASONS,
+  type DeleteReasonCode,
+  isDeleteReasonValid,
+  OTHER_REASON_MIN,
+} from '@/lib/deleteReasons';
 import { formatDateTime } from '@/lib/format';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import type { ClosePreview } from '@/lib/types';
@@ -15,7 +22,9 @@ import type { ClosePreview } from '@/lib/types';
 export type AdminActionMode = 'close' | 'delete' | null;
 
 function errMsg(e: unknown): string {
-  return e instanceof ApiError ? e.message : (e as Error)?.message ?? 'Something went wrong.';
+  const msg = e instanceof ApiError ? e.message : (e as Error)?.message ?? 'Something went wrong.';
+  // Pydantic prefixes validation messages with "Value error, ".
+  return msg.replace(/^Value error, /gm, '');
 }
 
 interface Props {
@@ -42,6 +51,7 @@ export default function AdminTicketActionModals({
   const [reason, setReason] = useState('');
 
   const [confirmText, setConfirmText] = useState('');
+  const [delCode, setDelCode] = useState<DeleteReasonCode | null>(null);
   const [delReason, setDelReason] = useState('');
 
   const [busy, setBusy] = useState(false);
@@ -73,6 +83,7 @@ export default function AdminTicketActionModals({
   useEffect(() => {
     if (mode === 'delete') {
       setConfirmText('');
+      setDelCode(null);
       setDelReason('');
       setErr(null);
     }
@@ -96,13 +107,15 @@ export default function AdminTicketActionModals({
   };
 
   const matches = confirmText.trim().toUpperCase() === reference.toUpperCase();
+  const isOther = delCode === 'OTHER';
+  const reasonOk = isDeleteReasonValid(delCode, delReason);
 
   const submitDelete = async () => {
-    if (!matches) return;
+    if (!matches || !reasonOk || !delCode) return;
     setBusy(true);
     setErr(null);
     try {
-      await api.deleteTicket(reference, delReason);
+      await api.deleteTicket(reference, delCode, delReason);
       onDeleted();
     } catch (e) {
       setErr(errMsg(e));
@@ -200,35 +213,68 @@ export default function AdminTicketActionModals({
                 Delete ticket {reference}
               </Text>
               <Text style={styles.sheetHint}>
-                This hides the ticket from every list, in any status. Recoverable by support.
+                This hides the ticket from every list, in any status. Nothing is erased: it
+                moves to Deleted Tickets with your reason, and a Super Admin can restore it.
               </Text>
 
-              <Field
-                label={`Type ${reference} to confirm`}
-                value={confirmText}
-                onChangeText={(t) => {
-                  setConfirmText(t);
-                  if (err) setErr(null);
-                }}
-                placeholder={reference}
-                autoCapitalize="characters"
-              />
-              <Field
-                label="Reason (optional)"
-                value={delReason}
-                onChangeText={setDelReason}
-                placeholder="Why is this ticket being deleted?"
-                multiline
-                error={err ?? undefined}
-              />
+              <ScrollView style={styles.deleteScroll} keyboardShouldPersistTaps="handled">
+                <View style={styles.deleteBody}>
+                  <Field
+                    label={`Type ${reference} to confirm`}
+                    value={confirmText}
+                    onChangeText={(t) => {
+                      setConfirmText(t);
+                      if (err) setErr(null);
+                    }}
+                    placeholder={reference}
+                    autoCapitalize="characters"
+                  />
+
+                  <View>
+                    <Text style={styles.reasonLabel}>Reason *</Text>
+                    <View style={styles.reasonChips}>
+                      {DELETE_REASONS.map((r) => (
+                        <Chip
+                          key={r.code}
+                          label={r.label}
+                          selected={delCode === r.code}
+                          onPress={() => {
+                            setDelCode(r.code);
+                            if (err) setErr(null);
+                          }}
+                        />
+                      ))}
+                    </View>
+                  </View>
+
+                  {delCode && (
+                    <Field
+                      label={isOther ? 'Describe the reason *' : 'Note (optional)'}
+                      value={delReason}
+                      onChangeText={(t) => {
+                        setDelReason(t);
+                        if (err) setErr(null);
+                      }}
+                      placeholder={
+                        isOther ? 'Why is this ticket being deleted?' : 'Anything else worth recording?'
+                      }
+                      hint={isOther && !reasonOk ? `At least ${OTHER_REASON_MIN} characters.` : undefined}
+                      maxLength={500}
+                      multiline
+                    />
+                  )}
+
+                  {err && <Text style={styles.errText}>{err}</Text>}
+                </View>
+              </ScrollView>
 
               <View style={styles.actions}>
                 <Button title="Cancel" variant="secondary" fullWidth={false} onPress={onClose} style={styles.flex} />
                 <Button
-                  title="Delete permanently"
+                  title="Delete ticket"
                   variant="danger"
                   loading={busy}
-                  disabled={!matches}
+                  disabled={!matches || !reasonOk}
                   fullWidth={false}
                   onPress={submitDelete}
                   style={styles.flex}
@@ -274,4 +320,9 @@ const styles = StyleSheet.create({
   pendingBox: { marginTop: 4, backgroundColor: colors.warnSoft, borderRadius: radius.sm, padding: spacing.sm, gap: 2 },
   pendingItem: { fontSize: fontSize.sm, color: colors.warn, lineHeight: 19 },
   actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
+  deleteScroll: { maxHeight: 460 },
+  deleteBody: { gap: spacing.md },
+  reasonLabel: { fontSize: fontSize.sm, fontWeight: '600', color: colors.ink, marginBottom: spacing.sm },
+  reasonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  errText: { fontSize: fontSize.sm, color: colors.danger },
 });
