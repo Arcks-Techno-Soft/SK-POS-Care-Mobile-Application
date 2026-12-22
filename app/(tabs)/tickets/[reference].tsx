@@ -57,11 +57,11 @@ export default function TicketDetailScreen() {
   const router = useRouter();
   const api = useApi();
   const { user } = useAuth();
-  // Force-close is Admin-level since 2026-09-04 so an Admin can clear the
-  // RESOLVED backlog unaided. Soft-delete stays a reserved Super Admin power.
-  // Closing is Manager-level since 2026-09-21; deleting stays super-admin.
+  // Closing is Manager-level since 2026-09-21. Deleting (with a required
+  // reason) is Admin-level since 2026-12-22; Managers still can't. Restoring a
+  // deleted ticket is Super Admin only, on the website's Deleted Tickets page.
   const canForceClose = isAdminOrManager(user?.role);
-  const canDelete = isSuperAdmin(user?.role);
+  const canDelete = isAdminLevel(user?.role);
 
   const {
     data: ticket,
@@ -434,7 +434,15 @@ export default function TicketDetailScreen() {
           <TicketEvents reference={reference} ticket={ticket} reload={reload} />
 
           {canForceClose && (
-            <Section title={canDelete ? 'Super Admin controls' : 'Admin controls'}>
+            <Section
+              title={
+                isSuperAdmin(user?.role)
+                  ? 'Super Admin controls'
+                  : isAdminLevel(user?.role)
+                    ? 'Admin controls'
+                    : 'Manager controls'
+              }
+            >
               <AdminTicketActions
                 reference={reference}
                 status={ticket.status}

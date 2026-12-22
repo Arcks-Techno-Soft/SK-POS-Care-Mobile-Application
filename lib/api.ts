@@ -6,6 +6,7 @@
  * `onUnauthorized` when the backend rejects the token (401).
  */
 
+import type { DeleteReasonCode } from './deleteReasons';
 import type {
   Analytics,
   BusinessSuggestion,
@@ -385,10 +386,15 @@ export class Api {
     });
   }
 
-  /** Admin/Owner: soft-delete a ticket in any status. */
-  deleteTicket(reference: string, reason?: string): Promise<TicketDetail> {
+  /** Admin / Super Admin: soft-delete a ticket in any status. A reason is
+   * required: a preset code, plus free text (required when the code is OTHER). */
+  deleteTicket(
+    reference: string,
+    reasonCode: DeleteReasonCode,
+    reason?: string,
+  ): Promise<TicketDetail> {
     return this.request('DELETE', `/admin/tickets/${reference}`, {
-      json: { reason: reason?.trim() || null },
+      json: { reason_code: reasonCode, reason: reason?.trim() || null },
     });
   }
 
