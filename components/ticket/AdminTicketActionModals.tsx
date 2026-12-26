@@ -214,7 +214,7 @@ export default function AdminTicketActionModals({
               </Text>
               <Text style={styles.sheetHint}>
                 This hides the ticket from every list, in any status. Nothing is erased: it
-                moves to Deleted Tickets with your reason, and a Super Admin can restore it.
+                moves to Cancelled Tickets with your reason, and a Super Admin can restore it.
               </Text>
 
               <ScrollView style={styles.deleteScroll} keyboardShouldPersistTaps="handled">
