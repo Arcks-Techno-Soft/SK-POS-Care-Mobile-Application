@@ -965,10 +965,12 @@ export class Api {
     return this.request('DELETE', `/admin/installations/${reference}/invoice-document`);
   }
 
+  /** Customer signature (+ optional photo) — closes the installation. */
   signInstallationCustomer(
     reference: string,
     signerName: string,
     signatureUri: string,
+    photo?: PickedImage | null,
   ): Promise<InstallationDetail> {
     const form = new FormData();
     form.append('signer_name', signerName);
@@ -977,28 +979,8 @@ export class Api {
       name: 'customer-signature.png',
       type: 'image/png',
     } as unknown as Blob);
-    return this.request('POST', `/admin/installations/${reference}/sign-customer`, {
-      form,
-    });
-  }
-
-  /**
-   * Engineer countersign — closes the installation. An optional customer
-   * photo captured at this final step is bundled in and embedded in the PDF.
-   */
-  signInstallationEngineer(
-    reference: string,
-    signatureUri: string,
-    photo?: PickedImage,
-  ): Promise<InstallationDetail> {
-    const form = new FormData();
-    form.append('signature', {
-      uri: signatureUri,
-      name: 'engineer-signature.png',
-      type: 'image/png',
-    } as unknown as Blob);
     if (photo) this.appendImages(form, 'photo', [photo]);
-    return this.request('POST', `/admin/installations/${reference}/sign-engineer`, {
+    return this.request('POST', `/admin/installations/${reference}/sign-customer`, {
       form,
     });
   }
