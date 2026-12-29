@@ -39,7 +39,7 @@ export const WARRANTY_STATUSES: WarrantyStatus[] = [
 
 // How the ticket is serviced. SITE_VISIT is the default; REMOTE_SUPPORT skips
 // signatures, PDF and spare parts and closes in one Resolve & Close step;
-// THIRD_PARTY_SUPPORT closes on the engineer signature alone (no customer
+// THIRD_PARTY_SUPPORT closes when the assignee confirms sign-off (no
 // signature) and captures the third-party device details.
 export const SERVICE_TYPES: ServiceType[] = ['SITE_VISIT', 'REMOTE_SUPPORT', 'THIRD_PARTY_SUPPORT'];
 
@@ -296,6 +296,7 @@ const ENUM_ACRONYMS = new Set(['AMC']);
 /** Title-case an enum value, e.g. UNDER_WARRANTY -> "Under Warranty". */
 export function prettyEnum(value: string): string {
   if (ENUM_ACRONYMS.has(value)) return value;
+  if (value === 'SIGNOFF_CONFIRMED') return 'Sign-off confirmed'; // timeline event
   return value
     .split('_')
     .map((w) => w.charAt(0) + w.slice(1).toLowerCase())

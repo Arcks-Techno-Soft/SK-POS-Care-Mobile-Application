@@ -119,7 +119,7 @@ export default function TicketDetailScreen() {
   const checkWarranty = () => void runWarrantyCheck(false);
   // Remote-support tickets skip signatures, PDF, spare parts and shipments.
   const isRemote = ticket?.service_type === 'REMOTE_SUPPORT';
-  // Third-party support: engineer-signature-only close, no spares/shipments.
+  // Third-party support: closes on Confirm sign-off, no spares/shipments.
   const isThirdParty = ticket?.service_type === 'THIRD_PARTY_SUPPORT';
   // Service type can be set by Admin/Manager or the assigned engineer, until
   // the ticket is resolved/closed.
