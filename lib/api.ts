@@ -502,10 +502,12 @@ export class Api {
     });
   }
 
+  /** Customer signature (+ optional photo) — completes sign-off. */
   signTicketCustomer(
     reference: string,
     signerName: string,
     signatureUri: string,
+    photo?: PickedImage | null,
   ): Promise<TicketDetail> {
     const form = new FormData();
     form.append('signer_name', signerName);
@@ -514,26 +516,8 @@ export class Api {
       name: 'customer-signature.png',
       type: 'image/png',
     } as unknown as Blob);
-    return this.request('POST', `/admin/tickets/${reference}/sign-customer`, { form });
-  }
-
-  /**
-   * Engineer countersign — closes the ticket. An optional customer photo,
-   * captured at this final step, is bundled in and embedded in the PDF.
-   */
-  signTicketEngineer(
-    reference: string,
-    signatureUri: string,
-    photo?: PickedImage,
-  ): Promise<TicketDetail> {
-    const form = new FormData();
-    form.append('signature', {
-      uri: signatureUri,
-      name: 'engineer-signature.png',
-      type: 'image/png',
-    } as unknown as Blob);
     if (photo) this.appendImages(form, 'photo', [photo]);
-    return this.request('POST', `/admin/tickets/${reference}/sign-engineer`, { form });
+    return this.request('POST', `/admin/tickets/${reference}/sign-customer`, { form });
   }
 
   /** Third-party tickets: the assignee confirms sign-off, with no signature. */

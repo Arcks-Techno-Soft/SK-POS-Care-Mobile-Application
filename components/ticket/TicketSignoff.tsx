@@ -1,4 +1,4 @@
-/** Resolution & sign-off — signatures, field-sign link, and PDF. */
+/** Resolution & sign-off — customer signature, field-sign link, and PDF. */
 
 import { useState } from 'react';
 import {
@@ -19,9 +19,9 @@ import { Section } from '@/components/ui/Section';
 import { Badge, Banner, Button, Divider, Field } from '@/components/ui/kit';
 import { ApiError } from '@/lib/api';
 import { useApi, useAuth } from '@/lib/auth';
+import { askCustomerPhoto } from '@/lib/customer-photo';
 import { formatDateTime } from '@/lib/format';
 import { isAdminLevel } from '@/lib/options';
-import { pickFromLibrary, takePhoto } from '@/lib/images';
 import { colors, fontSize, radius, spacing } from '@/lib/theme';
 import type { PickedImage, TicketDetail } from '@/lib/types';
 
@@ -44,7 +44,6 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
 
   const resolution = ticket.resolution;
   const customerSigned = !!resolution?.customer_signed_at;
-  const engineerSigned = !!resolution?.engineer_signed_at;
   // Third-party tickets have no signature, customer photo or field sign-off
   // link. The assignee confirms sign-off once the device name and issue info
   // are saved (the backend checks the same). The PDF is only made on
@@ -55,12 +54,9 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
   const thirdPartyDetailsSaved =
     !!ticket.third_party_device_name?.trim() && !!ticket.third_party_issue_info?.trim();
 
-  // Customer photo is captured during the engineer sign-off step (the engineer
-  // signature closes the ticket, so this is the last chance to attach it).
   const serverPhotoCaptured = !!resolution?.customer_photo_captured_at;
 
-  // The photo just picked on this device, shown as a preview immediately and
-  // kept around (even if the upload fails) so the engineer always sees it.
+  // The photo just taken on this device, shown while it uploads.
   const [pendingPhoto, setPendingPhoto] = useState<PickedImage | null>(null);
 
   // Customer signature flow: name modal -> signature pad.
@@ -69,74 +65,28 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
   const [nameError, setNameError] = useState<string | null>(null);
   const [customerPadOpen, setCustomerPadOpen] = useState(false);
 
-  const [engineerPadOpen, setEngineerPadOpen] = useState(false);
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
 
+  // The customer has signed: ask for the optional photo, then send both together.
+  // This completes sign-off — the backend makes the PDF and closes the ticket.
   const submitCustomerSignature = async (fileUri: string) => {
     setCustomerPadOpen(false);
+    const photo = await askCustomerPhoto();
+    setPendingPhoto(photo);
     setBusy(true);
     setError(null);
     try {
-      await api.signTicketCustomer(reference, signerName.trim(), fileUri);
+      await api.signTicketCustomer(reference, signerName.trim(), fileUri, photo);
       setSignerName('');
       reload();
     } catch (e) {
+      setPendingPhoto(null);
       setError(errMsg(e));
     } finally {
       setBusy(false);
     }
-  };
-
-  // Submit the engineer signature (+ optional customer photo) — this closes
-  // the ticket and generates the PDF.
-  const submitEngineerSignature = async (fileUri: string, photo?: PickedImage) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.signTicketEngineer(reference, fileUri, photo);
-      reload();
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // After the engineer signs, prompt them to capture the customer's photo, then
-  // submit the signature + photo together. The photo is optional (Skip allowed).
-  const promptCustomerPhoto = (fileUri: string) => {
-    setEngineerPadOpen(false);
-    const pick = async (source: () => Promise<PickedImage[]>) => {
-      try {
-        const picked = await source();
-        if (!picked.length) {
-          // Picker cancelled — re-show the prompt so it isn't silently dropped.
-          promptCustomerPhoto(fileUri);
-          return;
-        }
-        // Show the preview right away, then upload.
-        setPendingPhoto(picked[0]);
-        submitEngineerSignature(fileUri, picked[0]);
-      } catch (e) {
-        setError(errMsg(e));
-      }
-    };
-    Alert.alert(
-      'Add customer photo',
-      'Capture a photo of the customer for the resolution record.',
-      [
-        { text: 'Take photo', onPress: () => pick(takePhoto) },
-        { text: 'Choose from library', onPress: () => pick(pickFromLibrary) },
-        {
-          text: 'Skip & finish',
-          style: 'cancel',
-          onPress: () => submitEngineerSignature(fileUri),
-        },
-      ],
-    );
   };
 
   const confirmSignoff = async () => {
@@ -244,7 +194,9 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
                     {formatDateTime(resolution?.customer_signed_at)}
                   </Text>
                 ) : (
-                  <Text style={styles.pending}>Not signed yet.</Text>
+                  <Text style={styles.pending}>
+                    Capture the customer’s signature to close the ticket.
+                  </Text>
                 )}
               </View>
               {customerSigned && <Badge label="Signed" tone="success" />}
@@ -301,41 +253,10 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
           </>
         )}
 
-        {/* Engineer signature */}
-        {!isThirdParty && (<>
-        <View style={styles.signRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Engineer signature</Text>
-            {engineerSigned ? (
-              <Text style={styles.signedText}>
-                Signed{resolution?.engineer_signer_name
-                  ? ` by ${resolution.engineer_signer_name}`
-                  : ''}{' '}
-                · {formatDateTime(resolution?.engineer_signed_at)}
-              </Text>
-            ) : (
-              <Text style={styles.pending}>Not signed yet.</Text>
-            )}
-          </View>
-          {engineerSigned && <Badge label="Signed" tone="success" />}
-        </View>
-        {!engineerSigned && (
-          <Button
-            title="Capture engineer signature"
-            icon="create-outline"
-            variant="secondary"
-            loading={busy}
-            onPress={() => setEngineerPadOpen(true)}
-          />
-        )}
-
-        <Divider style={{ marginVertical: spacing.sm }} />
-        </>)}
-
         {/* Customer photo + field sign-off link — not used on third-party */}
         {!isThirdParty && (
           <>
-            {/* Customer photo — captured during engineer sign-off (read-only here) */}
+            {/* Customer photo — asked for after the customer signs (read-only here) */}
             <View style={styles.signRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Customer photo</Text>
@@ -345,13 +266,13 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
                   </Text>
                 ) : pendingPhoto ? (
                   <Text style={styles.signedText}>
-                    {busy ? 'Uploading photo…' : 'Photo ready.'}
+                    Uploading photo…
                   </Text>
                 ) : (
                   <Text style={styles.pending}>
-                    {engineerSigned
+                    {customerSigned
                       ? 'No photo captured.'
-                      : 'Captured when the engineer signs off.'}
+                      : 'Asked for after the customer signs.'}
                   </Text>
                 )}
               </View>
@@ -475,22 +396,6 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
         onConfirm={submitCustomerSignature}
       />
 
-      {/* Engineer signature pad — after signing, prompt for the customer photo
-          (site-visit); third-party closes on the engineer signature alone. */}
-      <SignaturePad
-        visible={engineerPadOpen}
-        title="Engineer signature"
-        caption={user?.name ? `Signing as ${user.name}` : undefined}
-        onCancel={() => setEngineerPadOpen(false)}
-        onConfirm={
-          isThirdParty
-            ? (uri) => {
-                setEngineerPadOpen(false);
-                submitEngineerSignature(uri);
-              }
-            : promptCustomerPhoto
-        }
-      />
     </Section>
   );
 }
