@@ -45,9 +45,15 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
   const resolution = ticket.resolution;
   const customerSigned = !!resolution?.customer_signed_at;
   const engineerSigned = !!resolution?.engineer_signed_at;
-  // Third-party tickets close on the engineer signature alone — no customer
-  // signature, customer photo, or field sign-off link.
+  // Third-party tickets have no signature, customer photo or field sign-off
+  // link. The assignee confirms sign-off once the device name and issue info
+  // are saved (the backend checks the same). The PDF is only made on
+  // confirmation, so its date marks the ticket as confirmed.
   const isThirdParty = ticket.service_type === 'THIRD_PARTY_SUPPORT';
+  const signoffConfirmed = isThirdParty && !!resolution?.pdf_generated_at;
+  const isAssignee = ticket.assigned_engineer?.id === user?.id;
+  const thirdPartyDetailsSaved =
+    !!ticket.third_party_device_name?.trim() && !!ticket.third_party_issue_info?.trim();
 
   // Customer photo is captured during the engineer sign-off step (the engineer
   // signature closes the ticket, so this is the last chance to attach it).
@@ -129,6 +135,30 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
           style: 'cancel',
           onPress: () => submitEngineerSignature(fileUri),
         },
+      ],
+    );
+  };
+
+  const confirmSignoff = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.confirmTicketSignoff(reference);
+      reload();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const askConfirmSignoff = () => {
+    Alert.alert(
+      'Confirm sign-off',
+      'Confirm the work is complete? This generates the service document and closes the ticket.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm', onPress: confirmSignoff },
       ],
     );
   };
@@ -237,7 +267,42 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
           </>
         )}
 
+        {/* Third-party: confirm sign-off, no signature */}
+        {isThirdParty && (
+          <>
+            <View style={styles.signRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Sign-off</Text>
+                <Text style={styles.pending}>
+                  {signoffConfirmed
+                    ? 'Sign-off confirmed.'
+                    : ticket.status !== 'RESOLVED'
+                      ? 'Sign-off was not confirmed.'
+                      : !isAssignee
+                        ? 'The assigned engineer confirms sign-off.'
+                        : thirdPartyDetailsSaved
+                          ? 'Generates the service document and closes the ticket. No signature is needed.'
+                          : 'Enter the third-party device name and issue info above and save them first.'}
+                </Text>
+              </View>
+              {signoffConfirmed && <Badge label="Confirmed" tone="success" />}
+            </View>
+            {isAssignee && ticket.status === 'RESOLVED' && !signoffConfirmed && (
+              <Button
+                title="Confirm sign-off"
+                icon="checkmark-circle-outline"
+                disabled={!thirdPartyDetailsSaved}
+                loading={busy}
+                onPress={askConfirmSignoff}
+              />
+            )}
+
+            <Divider style={{ marginVertical: spacing.sm }} />
+          </>
+        )}
+
         {/* Engineer signature */}
+        {!isThirdParty && (<>
         <View style={styles.signRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>Engineer signature</Text>
@@ -265,6 +330,7 @@ export default function TicketSignoff({ reference, ticket, reload }: Props) {
         )}
 
         <Divider style={{ marginVertical: spacing.sm }} />
+        </>)}
 
         {/* Customer photo + field sign-off link — not used on third-party */}
         {!isThirdParty && (

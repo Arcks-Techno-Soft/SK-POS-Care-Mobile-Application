@@ -536,6 +536,11 @@ export class Api {
     return this.request('POST', `/admin/tickets/${reference}/sign-engineer`, { form });
   }
 
+  /** Third-party tickets: the assignee confirms sign-off, with no signature. */
+  confirmTicketSignoff(reference: string): Promise<TicketDetail> {
+    return this.request('POST', `/admin/tickets/${reference}/confirm-signoff`);
+  }
+
   fieldSignLink(reference: string): Promise<FieldSignLink> {
     return this.request('POST', `/admin/tickets/${reference}/field-sign-link`);
   }
