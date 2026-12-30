@@ -1402,8 +1402,8 @@ function SignoffSection({
 
   const resolution = installation.resolution;
   const serverPhotoCaptured = !!resolution?.customer_photo_captured_at;
-  // Once the off-field link exists, on-site signing pauses — the sub-engineer
-  // captures both signatures through the link instead.
+  // Once the field-signing link exists, on-site signing pauses — the
+  // sub-engineer collects the customer's signature through the link instead.
   const fieldMode = !!resolution?.field_sign_link_generated_at;
   const hasSubEngineer = (installation.sub_engineers?.length ?? 0) > 0;
 
@@ -1501,18 +1501,18 @@ function SignoffSection({
     <Section title="Sign-off">
       {banner && <Banner message={banner} tone="danger" />}
 
-      {/* Off-field signing — send the link to a sub-engineer who captures both
-          signatures and installation photos on site. */}
+      {/* Field-signing link — sent to a sub-engineer, who collects the customer's
+          signature and optional installation photos on site. */}
       {installation.status === 'COMPLETED' && !resolution?.customer_signed_at && (
         <View style={{ marginBottom: spacing.md }}>
-          <Text style={styles.signoffLabel}>Off-field signing</Text>
+          <Text style={styles.signoffLabel}>Field-signing link</Text>
           {fieldMode ? (
             <>
               <Text
                 style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}
               >
                 Link sent to a sub-engineer — on-site signing is paused until
-                they submit.
+                they submit the customer’s signature.
               </Text>
               {fieldLink ? (
                 <>
@@ -1542,7 +1542,7 @@ function SignoffSection({
             </>
           ) : canAct && hasSubEngineer ? (
             <Button
-              title="Generate sub-engineer signing link"
+              title="Generate field-signing link"
               variant="secondary"
               icon="link-outline"
               loading={generatingLink}
@@ -1553,7 +1553,7 @@ function SignoffSection({
             <Text
               style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}
             >
-              Add a field sub-engineer above to enable off-field signing.
+              Add a field sub-engineer above to get a field-signing link.
             </Text>
           ) : null}
           <Divider style={{ marginVertical: spacing.md }} />
