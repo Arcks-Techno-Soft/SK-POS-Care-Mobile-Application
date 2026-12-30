@@ -77,7 +77,6 @@ export default function TicketCharges({ reference, ticket, reload }: Props) {
   const isThirdParty = ticket.service_type === 'THIRD_PARTY_SUPPORT';
   // Both remote and third-party tickets carry no spare parts (service fee only).
   const noSpares = isRemote || isThirdParty;
-  const engineerSigned = !!ticket.resolution?.engineer_signed_at;
 
   // Out-of-warranty payment tracking. payment_status is null on legacy tickets
   // (created before the feature) — those never show payment UI.
@@ -104,10 +103,13 @@ export default function TicketCharges({ reference, ticket, reload }: Props) {
   // Deliberately Admin/Super Admin only — not Manager, and not the engineer who
   // banked the cash. Mirrors workflow.verify_payment on the backend.
   const canVerify = isAdminLevel(user?.role);
-  // The ticket only *holds* for payment once both signatures are captured;
-  // before that, "payment pending" is just an early heads-up.
-  const bothSigned =
-    !!ticket.resolution?.customer_signed_at && !!ticket.resolution?.engineer_signed_at;
+  // The ticket only *holds* for payment once it is signed off; before that,
+  // "payment pending" is just an early heads-up. A third-party ticket has no
+  // signature: its PDF is only made when the assignee confirms sign-off, so the
+  // PDF date marks it as confirmed.
+  const signedOff = isThirdParty
+    ? !!ticket.resolution?.pdf_generated_at
+    : !!ticket.resolution?.customer_signed_at;
   const canCollect =
     isAdminLevel(user?.role) ||
     user?.role === 'MANAGER' ||
@@ -119,8 +121,8 @@ export default function TicketCharges({ reference, ticket, reload }: Props) {
   const amountPending =
     ticket.amount_pending_inr ?? Math.max(0, amountDue - amountCollected);
   // Remote-support tickets have no signatures, so the balance can be collected
-  // as soon as they're RESOLVED. Site visits collect after both signatures.
-  const canCollectNow = isRemote || (isThirdParty ? engineerSigned : bothSigned);
+  // as soon as they're RESOLVED. Other tickets collect after sign-off.
+  const canCollectNow = isRemote || signedOff;
 
   // Verifying closes the ticket, so confirm first. No free-text reference here —
   // a cross-platform prompt isn't available; the web admin has that field.

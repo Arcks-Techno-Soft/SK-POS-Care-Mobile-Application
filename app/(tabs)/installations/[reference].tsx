@@ -28,7 +28,7 @@ import { Section } from '@/components/ui/Section';
 import { Select } from '@/components/ui/Select';
 import { ApiError } from '@/lib/api';
 import { useApi, useAuth } from '@/lib/auth';
-import { pickFromLibrary, takePhoto } from '@/lib/images';
+import { askCustomerPhoto } from '@/lib/customer-photo';
 import { usePendingTickets } from '@/lib/pending-tickets';
 import { dateOnlyRelative, formatDateOnly, formatDateTime, timeAgo, todayISO } from '@/lib/format';
 import { useQuery } from '@/lib/hooks';
@@ -1393,9 +1393,7 @@ function SignoffSection({
   const [signerModalVisible, setSignerModalVisible] = useState(false);
   const [pendingSignerName, setPendingSignerName] = useState('');
   const [customerPadVisible, setCustomerPadVisible] = useState(false);
-  const [engineerPadVisible, setEngineerPadVisible] = useState(false);
   const [signingCustomer, setSigningCustomer] = useState(false);
-  const [signingEngineer, setSigningEngineer] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
 
@@ -1404,8 +1402,8 @@ function SignoffSection({
 
   const resolution = installation.resolution;
   const serverPhotoCaptured = !!resolution?.customer_photo_captured_at;
-  // Once the off-field link exists, on-site signing pauses — the sub-engineer
-  // captures both signatures through the link instead.
+  // Once the field-signing link exists, on-site signing pauses — the
+  // sub-engineer collects the customer's signature through the link instead.
   const fieldMode = !!resolution?.field_sign_link_generated_at;
   const hasSubEngineer = (installation.sub_engineers?.length ?? 0) > 0;
 
@@ -1437,8 +1435,7 @@ function SignoffSection({
     }
   };
 
-  // The photo just picked on this device, shown as a preview immediately and
-  // kept around (even if the upload fails) so the engineer always sees it.
+  // The photo just taken on this device, shown while it uploads.
   const [pendingPhoto, setPendingPhoto] = useState<PickedImage | null>(null);
 
   const handleStartCustomerSign = () => {
@@ -1456,68 +1453,30 @@ function SignoffSection({
     setCustomerPadVisible(true);
   };
 
+  // The customer has signed: ask for the optional photo, then send both together.
+  // This completes sign-off — the backend makes the PDF and closes the
+  // installation.
   const handleCustomerSignConfirm = async (fileUri: string) => {
     setCustomerPadVisible(false);
+    const photo = await askCustomerPhoto();
+    setPendingPhoto(photo);
     setBanner(null);
     setSigningCustomer(true);
     try {
-      await api.signInstallationCustomer(installation.reference, pendingSignerName, fileUri);
+      await api.signInstallationCustomer(
+        installation.reference,
+        pendingSignerName,
+        fileUri,
+        photo,
+      );
       onReload();
     } catch (e) {
+      setPendingPhoto(null);
       const msg = e instanceof ApiError ? e.message : (e as Error).message;
       setBanner(msg);
     } finally {
       setSigningCustomer(false);
     }
-  };
-
-  // Submit the engineer signature (+ optional customer photo) — closes the
-  // installation and generates the PDF.
-  const submitEngineerSignature = async (fileUri: string, photo?: PickedImage) => {
-    setBanner(null);
-    setSigningEngineer(true);
-    try {
-      await api.signInstallationEngineer(installation.reference, fileUri, photo);
-      onReload();
-    } catch (e) {
-      const msg = e instanceof ApiError ? e.message : (e as Error).message;
-      setBanner(msg);
-    } finally {
-      setSigningEngineer(false);
-    }
-  };
-
-  // After the engineer signs, prompt them to capture the customer's photo, then
-  // submit the signature + photo together. The photo is optional (Skip allowed).
-  const handleEngineerSignConfirm = (fileUri: string) => {
-    setEngineerPadVisible(false);
-    const pick = async (source: () => Promise<PickedImage[]>) => {
-      try {
-        const picked = await source();
-        if (!picked.length) {
-          handleEngineerSignConfirm(fileUri); // cancelled — re-prompt
-          return;
-        }
-        // Show the preview right away, then upload.
-        setPendingPhoto(picked[0]);
-        submitEngineerSignature(fileUri, picked[0]);
-      } catch (e) {
-        setBanner(e instanceof ApiError ? e.message : (e as Error).message);
-      }
-    };
-    Alert.alert(
-      'Add customer photo',
-      'Capture a photo of the customer for the installation record.',
-      [
-        { text: 'Take photo', onPress: () => pick(takePhoto) },
-        { text: 'Choose from library', onPress: () => pick(pickFromLibrary) },
-        {
-          text: 'Skip & finish',
-          style: 'cancel',
-          onPress: () => submitEngineerSignature(fileUri),
-        },
-      ],
-    );
   };
 
   const handleViewPdf = async () => {
@@ -1528,7 +1487,7 @@ function SignoffSection({
       await WebBrowser.openBrowserAsync(result.url);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        Alert.alert('PDF Not Ready', 'The installation PDF has not been generated yet. Please try again after both signatures are collected.');
+        Alert.alert('PDF Not Ready', 'The installation PDF has not been generated yet. Please try again after the customer signs.');
       } else {
         const msg = e instanceof ApiError ? e.message : (e as Error).message;
         setBanner(msg);
@@ -1542,18 +1501,18 @@ function SignoffSection({
     <Section title="Sign-off">
       {banner && <Banner message={banner} tone="danger" />}
 
-      {/* Off-field signing — send the link to a sub-engineer who captures both
-          signatures and installation photos on site. */}
-      {installation.status === 'COMPLETED' && !resolution?.engineer_signed_at && (
+      {/* Field-signing link — sent to a sub-engineer, who collects the customer's
+          signature and optional installation photos on site. */}
+      {installation.status === 'COMPLETED' && !resolution?.customer_signed_at && (
         <View style={{ marginBottom: spacing.md }}>
-          <Text style={styles.signoffLabel}>Off-field signing</Text>
+          <Text style={styles.signoffLabel}>Field-signing link</Text>
           {fieldMode ? (
             <>
               <Text
                 style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}
               >
                 Link sent to a sub-engineer — on-site signing is paused until
-                they submit.
+                they submit the customer’s signature.
               </Text>
               {fieldLink ? (
                 <>
@@ -1583,7 +1542,7 @@ function SignoffSection({
             </>
           ) : canAct && hasSubEngineer ? (
             <Button
-              title="Generate sub-engineer signing link"
+              title="Generate field-signing link"
               variant="secondary"
               icon="link-outline"
               loading={generatingLink}
@@ -1594,7 +1553,7 @@ function SignoffSection({
             <Text
               style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}
             >
-              Add a field sub-engineer above to enable off-field signing.
+              Add a field sub-engineer above to get a field-signing link.
             </Text>
           ) : null}
           <Divider style={{ marginVertical: spacing.md }} />
@@ -1608,14 +1567,21 @@ function SignoffSection({
           Signed by {resolution.customer_signer_name} · {formatDateTime(resolution.customer_signed_at)}
         </Text>
       ) : canAct && !fieldMode ? (
-        <Button
-          title="Collect Customer Signature"
-          variant="secondary"
-          icon="create-outline"
-          onPress={handleStartCustomerSign}
-          loading={signingCustomer}
-          style={{ marginBottom: spacing.sm }}
-        />
+        <>
+          <Text
+            style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}
+          >
+            Capture the customer’s signature to close the installation.
+          </Text>
+          <Button
+            title="Collect Customer Signature"
+            variant="secondary"
+            icon="create-outline"
+            onPress={handleStartCustomerSign}
+            loading={signingCustomer}
+            style={{ marginBottom: spacing.sm }}
+          />
+        </>
       ) : (
         <Text style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}>
           Awaiting customer signature.
@@ -1624,30 +1590,7 @@ function SignoffSection({
 
       <Divider style={{ marginVertical: spacing.md }} />
 
-      {/* Engineer signature */}
-      <Text style={styles.signoffLabel}>Engineer Signature</Text>
-      {resolution?.engineer_signed_at ? (
-        <Text style={styles.signedInfo}>
-          Signed · {formatDateTime(resolution.engineer_signed_at)}
-        </Text>
-      ) : canAct && !fieldMode ? (
-        <Button
-          title="Add Engineer Signature"
-          variant="secondary"
-          icon="create-outline"
-          onPress={() => setEngineerPadVisible(true)}
-          loading={signingEngineer}
-          style={{ marginBottom: spacing.sm }}
-        />
-      ) : (
-        <Text style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}>
-          Awaiting engineer signature.
-        </Text>
-      )}
-
-      <Divider style={{ marginVertical: spacing.md }} />
-
-      {/* Customer photo — captured during engineer sign-off (read-only here) */}
+      {/* Customer photo — asked for after the customer signs (read-only here) */}
       <Text style={styles.signoffLabel}>Customer Photo</Text>
       {serverPhotoCaptured ? (
         <Text style={styles.signedInfo}>
@@ -1655,13 +1598,13 @@ function SignoffSection({
         </Text>
       ) : pendingPhoto ? (
         <Text style={styles.signedInfo}>
-          {signingEngineer ? 'Uploading photo…' : 'Photo ready.'}
+          Uploading photo…
         </Text>
       ) : (
         <Text style={[styles.signedInfo, { color: colors.inkSubtle, fontWeight: '400' }]}>
-          {resolution?.engineer_signed_at
+          {resolution?.customer_signed_at
             ? 'No photo captured.'
-            : 'Captured when the engineer signs off.'}
+            : 'Asked for after the customer signs.'}
         </Text>
       )}
       {pendingPhoto ? (
@@ -1734,14 +1677,6 @@ function SignoffSection({
         onConfirm={handleCustomerSignConfirm}
       />
 
-      {/* Engineer signature pad */}
-      <SignaturePad
-        visible={engineerPadVisible}
-        title="Engineer Signature"
-        caption="Engineer confirms installation is complete"
-        onCancel={() => setEngineerPadVisible(false)}
-        onConfirm={handleEngineerSignConfirm}
-      />
     </Section>
   );
 }

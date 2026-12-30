@@ -333,8 +333,8 @@ export interface InstallationResolutionDoc {
   customer_photo_url: string | null;
   engineer_signed_at: string | null;
   pdf_generated_at: string | null;
-  /** Set once the off-field signing link is generated — on-site signing then
-   *  pauses and the sub-engineer captures both signatures via the link. */
+  /** Set once the field-signing link is generated — on-site signing then pauses
+   *  and the sub-engineer collects the customer's signature via the link. */
   field_sign_link_generated_at?: string | null;
 }
 
